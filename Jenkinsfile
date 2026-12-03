@@ -2,8 +2,8 @@ pipeline {
     agent any
 
     tools {
-        jdk 'JDK'
-        maven 'Maven'
+        jdk 'JAVA_HOME'
+        maven 'M2_HOME'
     }
 
     stages {
