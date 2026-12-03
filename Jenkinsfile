@@ -2,7 +2,7 @@ pipeline {
     agent any
 
     tools {
-        maven 'M2_HOghghghghME'
+        maven 'M2_HOME'
     }
 
     environment {
