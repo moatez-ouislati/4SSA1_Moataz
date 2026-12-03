@@ -74,13 +74,15 @@ pipeline {
             steps {
                 withSonarQubeEnv('SonarQube') {
                     sh '''
-                    mvn org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
-                    -Dsonar.projectKey=my-springboot-project \
-                    -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
+                     mvn -B -f backend/pom.xml \
+                     org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
+                     -Dsonar.projectKey=my-springboot-project \
+                     -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
                     '''
                 }
             }
         }
+
         stage('Generate JAR') {
             steps {
                 sh 'mvn -B -f backend/pom.xml package -DskipTests'
