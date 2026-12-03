@@ -5,30 +5,82 @@ pipeline {
         maven 'M2_HOME'
     }
 
+    environment {
+        SPRING_DATASOURCE_URL =
+            'jdbc:mysql://127.0.0.1:3307/test_db?createDatabaseIfNotExist=true'
+    }
+
     stages {
+
         stage('Checkout') {
             steps {
-                git branch: 'main',
-                    credentialsId: 'github-credentials',
-                    url: 'https://github.com/moatez-ouislati/4SSA1_Moataz.git'
+                checkout scm
             }
         }
-        stage('Check MySQL') {
-            steps {
-                sh 'mysql -h 127.0.0.1 -u root -proot -e "SELECT 1;"'
-            }
-        }
+
         stage('Clean') {
-            steps { dir('backend') { sh 'mvn clean' } }
+            steps {
+                sh 'mvn -B -f backend/pom.xml clean'
+            }
         }
+
         stage('Compile') {
-            steps { dir('backend') { sh 'mvn compile' } }
+            steps {
+                sh 'mvn -B -f backend/pom.xml compile'
+            }
         }
-        stage('Test') {
-            steps { dir('backend') { sh 'mvn test' } }
+
+        stage('Start MySQL') {
+            steps {
+                sh '''
+                    docker rm -f ci-mysql || true
+
+                    docker run -d \
+                      --name ci-mysql \
+                      -e MYSQL_ROOT_PASSWORD=root \
+                      -e MYSQL_DATABASE=test_db \
+                      -p 3307:3306 \
+                      mysql:8.0
+
+                    for i in $(seq 1 60); do
+                        if docker exec ci-mysql \
+                          mysqladmin ping -h 127.0.0.1 \
+                          -uroot -proot --silent; then
+                            echo "MySQL is ready!"
+                            exit 0
+                        fi
+                        sleep 2
+                    done
+
+                    docker logs ci-mysql
+                    exit 1
+                '''
+            }
         }
-        stage('Package') {
-            steps { dir('backend') { sh 'mvn package' } }
+
+        stage('Unit Tests') {
+            steps {
+                sh 'mvn -B -f backend/pom.xml test'
+            }
+            post {
+                always {
+                    junit allowEmptyResults: true,
+                          testResults: 'backend/target/surefire-reports/*.xml'
+                }
+            }
+        }
+
+        stage('Generate JAR') {
+            steps {
+                sh 'mvn -B -f backend/pom.xml package -DskipTests'
+                archiveArtifacts artifacts: 'backend/target/*.jar', fingerprint: true
+            }
+        }
+    }
+
+    post {
+        always {
+            sh 'docker rm -f ci-mysql || true'
         }
     }
 }
