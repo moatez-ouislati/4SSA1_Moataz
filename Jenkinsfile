@@ -70,6 +70,14 @@ pipeline {
             }
         }
 
+        stage('JaCoCo Report') {
+            steps {
+                sh 'mvn -B -f backend/pom.xml jacoco:report'
+
+                sh 'test -f backend/target/site/jacoco/jacoco.xml'
+            }
+        }
+
         stage('SonarQube Analysis') {
             steps {
                 withSonarQubeEnv('SonarQube') {
