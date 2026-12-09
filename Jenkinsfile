@@ -107,6 +107,8 @@ pipeline {
                        sh 'node --version'
                        sh 'npm --version'
                        sh 'npm ci'
+                       sh 'npm install --no-save --no-package-lock @vitest/coverage-v8@4.1.9'
+
                    }
                }
            }
