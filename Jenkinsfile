@@ -107,7 +107,18 @@ pipeline {
                        sh 'node --version'
                        sh 'npm --version'
                        sh 'npm ci'
-                       sh 'npm install --no-save --no-package-lock @vitest/coverage-v8@4.1.9'
+                                   // Install the coverage provider matching the installed Vitest version
+                                   sh '''
+                                       VITEST_VERSION=$(node -p "require('./node_modules/vitest/package.json').version")
+
+                                       echo "Installed Vitest version: $VITEST_VERSION"
+
+                                       npm install --no-save --no-package-lock \
+                                           "@vitest/coverage-v8@$VITEST_VERSION"
+
+                                       npm ls vitest @vitest/coverage-v8
+                                   '''
+
 
                    }
                }
@@ -116,9 +127,18 @@ pipeline {
         stage('Frontend - Unit Tests') {
                steps {
                    dir('frontend') {
-                       sh 'npm test -- --watch=false --coverage --coverage-reporters=lcov --coverage-reporters=text'
-                       sh 'test -f coverage/lcov.info'
+                          sh '''
+                              npm test -- --watch=false \
+                                  --coverage \
+                                  --coverage-reporters=lcov \
+                                  --coverage-reporters=text
 
+                              echo "Searching for LCOV report..."
+
+                              find coverage -type f -name "lcov.info" -print
+
+                              find coverage -type f -name "lcov.info" -print -quit | grep -q .
+                          '''
                    }
                }
            }
