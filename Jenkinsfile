@@ -115,7 +115,6 @@ pipeline {
                steps {
                    dir('frontend') {
                        sh 'npm test -- --watch=false --coverage --coverage-reporters=lcov --coverage-reporters=text'
-
                        sh 'test -f coverage/lcov.info'
 
                    }
