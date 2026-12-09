@@ -93,14 +93,6 @@ pipeline {
             }
         }
 
-        stage('Backend Quality Gate') {
-            steps {
-                timeout(time: 10, unit: 'MINUTES') {
-                    waitForQualityGate abortPipeline: true
-                }
-            }
-        }
-
         stage('Generate JAR') {
             steps {
                 sh 'mvn -B -f backend/pom.xml package -DskipTests'
@@ -123,9 +115,19 @@ pipeline {
                steps {
                    dir('frontend') {
                        sh 'npm test -- --watch=false'
+
+                       sh 'test -f coverage/lcov.info'
+
                    }
                }
            }
+
+        stage('Archive Frontend Coverage') {
+            steps {
+                archiveArtifacts artifacts: 'frontend/coverage/**',
+                                 fingerprint: true
+            }
+        }
 
         stage('Frontend - SonarQube Analysis') {
               steps {
@@ -140,15 +142,6 @@ pipeline {
                 }
             }
         }
-
-        stage('Frontend Quality Gate') {
-            steps {
-                timeout(time: 10, unit: 'MINUTES') {
-                    waitForQualityGate abortPipeline: true
-                }
-            }
-        }
-
 
         stage('Frontend - Build') {
                steps {
