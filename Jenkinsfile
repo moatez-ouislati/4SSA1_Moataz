@@ -111,6 +111,14 @@ pipeline {
         }
     }
 
+    stage('Frontend - Unit Tests') {
+        steps {
+            dir('frontend') {
+                sh 'npm test -- --watch=false'
+            }
+        }
+    }
+
     post {
         always {
             sh 'docker rm -f ci-mysql || true'
