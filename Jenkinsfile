@@ -3,6 +3,8 @@ pipeline {
 
     tools {
         maven 'M2_HOME'
+        nodejs 'NodeJS-24'
+
     }
 
     environment {
@@ -95,6 +97,16 @@ pipeline {
             steps {
                 sh 'mvn -B -f backend/pom.xml package -DskipTests'
                 archiveArtifacts artifacts: 'backend/target/*.jar', fingerprint: true
+            }
+        }
+    }
+
+    stage('Frontend - Install Dependencies') {
+        steps {
+            dir('frontend') {
+                sh 'node --version'
+                sh 'npm --version'
+                sh 'npm ci'
             }
         }
     }
