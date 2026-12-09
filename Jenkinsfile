@@ -114,7 +114,7 @@ pipeline {
         stage('Frontend - Unit Tests') {
                steps {
                    dir('frontend') {
-                       sh 'npm test -- --watch=false'
+                       sh 'npm test -- --watch=false --coverage --coverage-reporters=lcov,text'
 
                        sh 'test -f coverage/lcov.info'
 
