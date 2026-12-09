@@ -103,6 +103,7 @@ pipeline {
         stage('Frontend - Install Dependencies') {
                steps {
                    dir('frontend') {
+                       sh 'which node'
                        sh 'node --version'
                        sh 'npm --version'
                        sh 'npm ci'
