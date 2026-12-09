@@ -3,7 +3,7 @@ pipeline {
 
     tools {
         maven 'M2_HOME'
-        nodejs 'NodeJS-24'
+        nodejs 'NodeJS'
 
     }
 
@@ -99,39 +99,39 @@ pipeline {
                 archiveArtifacts artifacts: 'backend/target/*.jar', fingerprint: true
             }
         }
-    }
 
-    stage('Frontend - Install Dependencies') {
-        steps {
-            dir('frontend') {
-                sh 'node --version'
-                sh 'npm --version'
-                sh 'npm ci'
-            }
-        }
-    }
+        stage('Frontend - Install Dependencies') {
+               steps {
+                   dir('frontend') {
+                       sh 'node --version'
+                       sh 'npm --version'
+                       sh 'npm ci'
+                   }
+               }
+           }
 
-    stage('Frontend - Unit Tests') {
-        steps {
-            dir('frontend') {
-                sh 'npm test -- --watch=false'
-            }
-        }
-    }
+        stage('Frontend - Unit Tests') {
+               steps {
+                   dir('frontend') {
+                       sh 'npm test -- --watch=false'
+                   }
+               }
+           }
 
-    stage('Frontend - Build') {
-        steps {
-            dir('frontend') {
-                sh 'npm run build'
-            }
-        }
-    }
+        stage('Frontend - Build') {
+               steps {
+                   dir('frontend') {
+                       sh 'npm run build'
+                   }
+               }
+           }
 
-    stage('Archive Frontend') {
-        steps {
-            archiveArtifacts artifacts: 'frontend/dist/**',
-                             fingerprint: true
-        }
+        stage('Archive Frontend') {
+               steps {
+                   archiveArtifacts artifacts: 'frontend/dist/**',
+                                    fingerprint: true
+               }
+           }
     }
 
     post {
