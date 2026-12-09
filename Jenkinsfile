@@ -93,6 +93,14 @@ pipeline {
             }
         }
 
+        stage('Backend Quality Gate') {
+            steps {
+                timeout(time: 10, unit: 'MINUTES') {
+                    waitForQualityGate abortPipeline: true
+                }
+            }
+        }
+
         stage('Generate JAR') {
             steps {
                 sh 'mvn -B -f backend/pom.xml package -DskipTests'
@@ -118,6 +126,29 @@ pipeline {
                    }
                }
            }
+
+        stage('Frontend - SonarQube Analysis') {
+              steps {
+                script {
+                    def scannerHome = tool 'SonarScanner'
+
+                    withSonarQubeEnv('SonarQube') {
+                        dir('frontend') {
+                        sh "${scannerHome}/bin/sonar-scanner"
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Frontend Quality Gate') {
+            steps {
+                timeout(time: 10, unit: 'MINUTES') {
+                    waitForQualityGate abortPipeline: true
+                }
+            }
+        }
+
 
         stage('Frontend - Build') {
                steps {
