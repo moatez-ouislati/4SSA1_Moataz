@@ -119,6 +119,21 @@ pipeline {
         }
     }
 
+    stage('Frontend - Build') {
+        steps {
+            dir('frontend') {
+                sh 'npm run build'
+            }
+        }
+    }
+
+    stage('Archive Frontend') {
+        steps {
+            archiveArtifacts artifacts: 'frontend/dist/**',
+                             fingerprint: true
+        }
+    }
+
     post {
         always {
             sh 'docker rm -f ci-mysql || true'
