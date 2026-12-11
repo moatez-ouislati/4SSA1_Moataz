@@ -1,15 +1,41 @@
+// =============================================================================
+//  DevOps-AppGestionDesProjets  -  CI pipeline
+//  Backend : Spring Boot 4 / Java 17 / Maven / MySQL 8
+//  Frontend: Angular 22 / Vitest
+//
+//  Flow:  Checkout -> Build & Test (backend || frontend) -> SonarQube + Quality Gate
+// =============================================================================
+
 pipeline {
     agent any
 
-    tools {
-        maven 'M2_HOME'
-        nodejs 'NodeJS'
+    options {
+        skipDefaultCheckout(true)                 // we checkout explicitly (see stage)
+        disableConcurrentBuilds()                 // fixed MySQL port/name -> one build at a time
+        timestamps()
+        timeout(time: 30, unit: 'MINUTES')
+        buildDiscarder(logRotator(numToKeepStr: '10', artifactNumToKeepStr: '5'))
+    }
 
+    // Fallback if the Git webhook is not configured. Remove it once the webhook works.
+    triggers {
+        pollSCM('H/5 * * * *')
+    }
+
+    tools {
+        maven  'M2_HOME'
+        nodejs 'NodeJS'
     }
 
     environment {
-        SPRING_DATASOURCE_URL =
-            'jdbc:mysql://127.0.0.1:3307/test_db?createDatabaseIfNotExist=true'
+        // Throw-away MySQL container used only by the backend tests
+        MYSQL_CONTAINER             = 'ci-mysql'
+        MYSQL_PORT                  = '3307'
+
+        // Spring Boot reads these environment variables instead of application.properties
+        SPRING_DATASOURCE_URL       = 'jdbc:mysql://127.0.0.1:3307/test_db?createDatabaseIfNotExist=true'
+        SPRING_DATASOURCE_USERNAME  = 'root'
+        SPRING_DATASOURCE_PASSWORD  = 'root'
     }
 
     stages {
@@ -20,168 +46,175 @@ pipeline {
             }
         }
 
-        stage('Clean') {
-            steps {
-                sh 'mvn -B -f backend/pom.xml clean'
-            }
-        }
-
-        stage('Compile') {
-            steps {
-                sh 'mvn -B -f backend/pom.xml compile'
-            }
-        }
-
-        stage('Start MySQL') {
+        stage('Tooling Info') {
             steps {
                 sh '''
-                    docker rm -f ci-mysql || true
-
-                    docker run -d \
-                      --name ci-mysql \
-                      -e MYSQL_ROOT_PASSWORD=root \
-                      -e MYSQL_DATABASE=test_db \
-                      -p 3307:3306 \
-                      mysql:8.0
-
-                    for i in $(seq 1 60); do
-                        if docker exec ci-mysql \
-                          mysqladmin ping -h 127.0.0.1 \
-                          -uroot -proot --silent; then
-                            echo "MySQL is ready!"
-                            exit 0
-                        fi
-                        sleep 2
-                    done
-
-                    docker logs ci-mysql
-                    exit 1
+                    java   -version
+                    mvn    -v
+                    node   --version
+                    npm    --version
+                    docker --version
                 '''
             }
         }
 
-        stage('Unit Tests') {
-            steps {
-                sh 'mvn -B -f backend/pom.xml test'
-            }
-            post {
-                always {
-                    junit allowEmptyResults: true,
-                          testResults: 'backend/target/surefire-reports/*.xml'
+        // ---------------------------------------------------------------------
+        //  Backend and frontend are independent, so they build in parallel.
+        // ---------------------------------------------------------------------
+        stage('Build & Test') {
+            parallel {
+
+                stage('Backend') {
+                    stages {
+
+                        stage('Start MySQL') {
+                            steps {
+                                sh '''
+                                    docker rm -f "$MYSQL_CONTAINER" || true
+
+                                    docker run -d \
+                                        --name "$MYSQL_CONTAINER" \
+                                        -e MYSQL_ROOT_PASSWORD="$SPRING_DATASOURCE_PASSWORD" \
+                                        -e MYSQL_DATABASE=test_db \
+                                        -p "$MYSQL_PORT":3306 \
+                                        mysql:8.0
+
+                                    for i in $(seq 1 60); do
+                                        if docker exec "$MYSQL_CONTAINER" \
+                                            mysqladmin ping -h 127.0.0.1 \
+                                            -uroot -p"$SPRING_DATASOURCE_PASSWORD" --silent; then
+                                            echo "MySQL is ready"
+                                            exit 0
+                                        fi
+                                        sleep 2
+                                    done
+
+                                    docker logs "$MYSQL_CONTAINER"
+                                    exit 1
+                                '''
+                            }
+                        }
+
+                        // clean + compile + unit tests + JaCoCo report + JAR, in one Maven run
+                        stage('Maven Verify') {
+                            steps {
+                                sh 'mvn -B -f backend/pom.xml clean verify'
+                                sh 'test -f backend/target/site/jacoco/jacoco.xml'
+                            }
+                            post {
+                                always {
+                                    junit allowEmptyResults: true,
+                                          testResults: 'backend/target/surefire-reports/*.xml'
+                                }
+                                success {
+                                    archiveArtifacts artifacts: 'backend/target/*.jar',
+                                                     fingerprint: true
+                                }
+                            }
+                        }
+                    }
                 }
-            }
-        }
 
-        stage('JaCoCo Report') {
-            steps {
-                sh 'mvn -B -f backend/pom.xml jacoco:report'
+                stage('Frontend') {
+                    stages {
 
-                sh 'test -f backend/target/site/jacoco/jacoco.xml'
-            }
-        }
+                        stage('Install') {
+                            steps {
+                                dir('frontend') {
+                                    sh 'npm ci'
+                                }
+                            }
+                        }
 
-        stage('SonarQube Analysis') {
-            steps {
-                withSonarQubeEnv('SonarQube') {
-                    sh '''
-                     mvn -B -f backend/pom.xml \
-                     org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
-                     -Dsonar.projectKey=my-springboot-project \
-                     -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
-                    '''
-                }
-            }
-        }
+                        stage('Unit Tests + Coverage') {
+                            steps {
+                                dir('frontend') {
+                                    sh '''
+                                        rm -rf coverage
 
-        stage('Generate JAR') {
-            steps {
-                sh 'mvn -B -f backend/pom.xml package -DskipTests'
-                archiveArtifacts artifacts: 'backend/target/*.jar', fingerprint: true
-            }
-        }
+                                        npm test -- --watch=false \
+                                            --coverage \
+                                            --coverage-reporters=lcov \
+                                            --coverage-reporters=text
+                                            --coverage-exclude='**/*.html'
 
-        stage('Frontend - Install Dependencies') {
-               steps {
-                   dir('frontend') {
-                       sh 'which node'
-                       sh 'node --version'
-                       sh 'npm --version'
-                       sh 'npm ci'
-                                   // Install the coverage provider matching the installed Vitest version
-                                   sh '''
-                                       VITEST_VERSION=$(node -p "require('./node_modules/vitest/package.json').version")
+                                        test -s coverage/frontend/lcov.info
+                                    '''
+                                }
+                            }
+                            post {
+                                always {
+                                    archiveArtifacts artifacts: 'frontend/coverage/**',
+                                                     allowEmptyArchive: true
+                                }
+                            }
+                        }
 
-                                       echo "Installed Vitest version: $VITEST_VERSION"
-
-                                       npm install --no-save --no-package-lock \
-                                           "@vitest/coverage-v8@$VITEST_VERSION"
-
-                                       npm ls vitest @vitest/coverage-v8
-                                   '''
-
-
-                   }
-               }
-           }
-
-        stage('Frontend - Unit Tests') {
-            steps {
-                dir('frontend') {
-                    sh '''
-                        rm -rf coverage
-
-                        npm test -- --watch=false \
-                            --coverage \
-                            --coverage-reporters=lcov \
-                            --coverage-reporters=text \
-                            --coverage-exclude='**/*.html'
-
-                        test -s coverage/frontend/lcov.info
-                    '''
-                }
-            }
-        }
-
-        stage('Archive Frontend Coverage') {
-            steps {
-                archiveArtifacts artifacts: 'frontend/coverage/**',
-                                 fingerprint: true
-            }
-        }
-
-        stage('Frontend - SonarQube Analysis') {
-              steps {
-                script {
-                    def scannerHome = tool 'SonarScanner'
-
-                    withSonarQubeEnv('SonarQube') {
-                        dir('frontend') {
-                        sh "${scannerHome}/bin/sonar-scanner"
+                        stage('Build') {
+                            steps {
+                                dir('frontend') {
+                                    sh 'npm run build'
+                                }
+                            }
+                            post {
+                                success {
+                                    archiveArtifacts artifacts: 'frontend/dist/**',
+                                                     fingerprint: true
+                                }
+                            }
                         }
                     }
                 }
             }
         }
 
-        stage('Frontend - Build') {
-               steps {
-                   dir('frontend') {
-                       sh 'npm run build'
-                   }
-               }
-           }
+        // ---------------------------------------------------------------------
+        //  Static analysis. Run one after the other (not in parallel) so each
+        //  waitForQualityGate is bound to the analysis that was just sent.
+        //  Needs the SonarQube webhook -> <JENKINS_URL>/sonarqube-webhook/
+        // ---------------------------------------------------------------------
+        stage('SonarQube - Backend') {
+            steps {
+                withSonarQubeEnv('SonarQube') {
+                    sh '''
+                        mvn -B -f backend/pom.xml \
+                            org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
+                            -Dsonar.projectKey=my-springboot-project \
+                            -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
+                    '''
+                }
+                timeout(time: 5, unit: 'MINUTES') {
+                    waitForQualityGate abortPipeline: true
+                }
+            }
+        }
 
-        stage('Archive Frontend') {
-               steps {
-                   archiveArtifacts artifacts: 'frontend/dist/**',
-                                    fingerprint: true
-               }
-           }
+        stage('SonarQube - Frontend') {
+            steps {
+                script {
+                    def scannerHome = tool 'SonarScanner'
+                    withSonarQubeEnv('SonarQube') {
+                        dir('frontend') {
+                            sh "${scannerHome}/bin/sonar-scanner"
+                        }
+                    }
+                }
+                timeout(time: 5, unit: 'MINUTES') {
+                    waitForQualityGate abortPipeline: true
+                }
+            }
+        }
     }
 
     post {
         always {
-            sh 'docker rm -f ci-mysql || true'
+            sh 'docker rm -f "$MYSQL_CONTAINER" || true'
+        }
+        success {
+            echo 'Pipeline finished successfully.'
+        }
+        failure {
+            echo 'Pipeline failed - check the stage marked in red.'
         }
     }
 }
