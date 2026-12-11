@@ -135,7 +135,7 @@ pipeline {
                                         npm test -- --watch=false \
                                             --coverage \
                                             --coverage-reporters=lcov \
-                                            --coverage-reporters=text
+                                            --coverage-reporters=text \
                                             --coverage-exclude='**/*.html'
 
                                         test -s coverage/frontend/lcov.info
