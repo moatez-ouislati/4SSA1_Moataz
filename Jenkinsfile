@@ -127,19 +127,19 @@ pipeline {
         stage('Frontend - Unit Tests') {
             steps {
                 dir('frontend') {
-               sh '''
-                rm -rf coverage
+                    sh '''
+                        rm -rf coverage
 
-                npm test -- --watch=false \
-                    --coverage \
-                    --coverage-reporters=lcov \
-                    --coverage-reporters=text
+                        npm test -- --watch=false \
+                            --coverage \
+                            --coverage-reporters=lcov \
+                            --coverage-reporters=text
 
-                    test -s coverage/frontend/lcov.info
-                '''
+                        test -s coverage/frontend/lcov.info
+                    '''
+                }
             }
         }
-    }
 
         stage('Archive Frontend Coverage') {
             steps {
