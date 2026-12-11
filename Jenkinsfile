@@ -125,23 +125,21 @@ pipeline {
            }
 
         stage('Frontend - Unit Tests') {
-               steps {
-                   dir('frontend') {
-                          sh '''
-                              npm test -- --watch=false \
-                                  --coverage \
-                                  --coverage-reporters=lcov \
-                                  --coverage-reporters=text
+            steps {
+                dir('frontend') {
+               sh '''
+                rm -rf coverage
 
-                              echo "Searching for LCOV report..."
+                npm test -- --watch=false \
+                    --coverage \
+                    --coverage-reporters=lcov \
+                    --coverage-reporters=text
 
-                              find coverage -type f -name "lcov.info" -print
-
-                              find coverage -type f -name "lcov.info" -print -quit | grep -q .
-                          '''
-                   }
-               }
-           }
+                    test -s coverage/frontend/lcov.info
+                '''
+            }
+        }
+    }
 
         stage('Archive Frontend Coverage') {
             steps {
