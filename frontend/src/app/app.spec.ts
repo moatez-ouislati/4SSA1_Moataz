@@ -16,4 +16,13 @@ describe('App', () => {
 
     expect(fixture.componentInstance).toBeTruthy();
   });
+
+  it('should render the navbar and the router outlet', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('app-navbar')).not.toBeNull();
+    expect(el.querySelector('router-outlet')).not.toBeNull();
+  });
 });
