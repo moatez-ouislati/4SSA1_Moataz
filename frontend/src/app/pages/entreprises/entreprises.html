@@ -12,12 +12,12 @@
       <h3 class="form-title">{{ editMode() ? 'Modifier' : 'Nouvelle' }} Entreprise</h3>
       <div class="form-grid">
         <div class="form-group">
-          <label>Nom</label>
-          <input type="text" [value]="current().nom" (input)="update('nom', $any($event.target).value)" placeholder="Nom de l'entreprise" />
+          <label for="ent-nom">Nom</label>
+          <input id="ent-nom" type="text" [value]="current().nom" (input)="update('nom', $any($event.target).value)" placeholder="Nom de l'entreprise" />
         </div>
         <div class="form-group">
-          <label>Adresse</label>
-          <input type="text" [value]="current().adresse" (input)="update('adresse', $any($event.target).value)" placeholder="Adresse" />
+          <label for="ent-adresse">Adresse</label>
+          <input id="ent-adresse" type="text" [value]="current().adresse" (input)="update('adresse', $any($event.target).value)" placeholder="Adresse" />
         </div>
       </div>
       <div class="form-actions">
@@ -36,12 +36,12 @@
     } @else {
       <table class="data-table">
         <thead>
-          <tr>
-            <th>#</th>
-            <th>Nom</th>
-            <th>Adresse</th>
-            <th>Actions</th>
-          </tr>
+        <tr>
+          <th>#</th>
+          <th>Nom</th>
+          <th>Adresse</th>
+          <th>Actions</th>
+        </tr>
         </thead>
         <tbody>
           @for (e of entreprises(); track e.id) {
