@@ -7,7 +7,7 @@ import { ProjetService } from './projet.service';
 describe('ProjetService', () => {
   let service: ProjetService;
   let http: HttpTestingController;
-  const base = 'http://localhost:8080/projet';
+  const base = '/api/projet';
 
   beforeEach(() => {
     TestBed.configureTestingModule({

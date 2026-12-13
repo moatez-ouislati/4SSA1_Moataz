@@ -4,6 +4,7 @@
 //  Frontend: Angular 22 / Vitest
 //
 //  Flow:  Checkout -> Build & Test (backend || frontend) -> SonarQube + Quality Gate
+//         -> Docker build (backend || frontend) -> Push to Docker Hub
 // =============================================================================
 
 pipeline {
@@ -13,7 +14,7 @@ pipeline {
         skipDefaultCheckout(true)                 // we checkout explicitly (see stage)
         disableConcurrentBuilds()                 // fixed MySQL port/name -> one build at a time
         timestamps()
-        timeout(time: 30, unit: 'MINUTES')
+        timeout(time: 45, unit: 'MINUTES')
         buildDiscarder(logRotator(numToKeepStr: '10', artifactNumToKeepStr: '5'))
     }
 
@@ -36,6 +37,11 @@ pipeline {
         SPRING_DATASOURCE_URL       = 'jdbc:mysql://127.0.0.1:3307/test_db?createDatabaseIfNotExist=true'
         SPRING_DATASOURCE_USERNAME  = 'root'
         SPRING_DATASOURCE_PASSWORD  = 'root'
+
+        // Docker Hub: put YOUR Docker Hub username here (the only value to change)
+        DOCKERHUB_NAMESPACE         = 'CHANGE_ME'
+        BACKEND_IMAGE               = "${DOCKERHUB_NAMESPACE}/gestion-projets-backend"
+        FRONTEND_IMAGE              = "${DOCKERHUB_NAMESPACE}/gestion-projets-frontend"
     }
 
     stages {
@@ -204,11 +210,58 @@ pipeline {
                 }
             }
         }
+
+        // ---------------------------------------------------------------------
+        //  Docker images. Only reached when both quality gates passed.
+        //  Tags: <build number> (immutable) and latest (moving).
+        // ---------------------------------------------------------------------
+        stage('Docker Build') {
+            parallel {
+                stage('Backend Image') {
+                    steps {
+                        sh '''
+                            docker build \
+                                -t "$BACKEND_IMAGE:$BUILD_NUMBER" \
+                                -t "$BACKEND_IMAGE:latest" \
+                                backend
+                        '''
+                    }
+                }
+                stage('Frontend Image') {
+                    steps {
+                        sh '''
+                            docker build \
+                                -t "$FRONTEND_IMAGE:$BUILD_NUMBER" \
+                                -t "$FRONTEND_IMAGE:latest" \
+                                frontend
+                        '''
+                    }
+                }
+            }
+        }
+
+        stage('Docker Push') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-credentials',
+                                                  usernameVariable: 'DH_USER',
+                                                  passwordVariable: 'DH_PASS')]) {
+                    sh '''
+                        echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
+
+                        docker push "$BACKEND_IMAGE:$BUILD_NUMBER"
+                        docker push "$BACKEND_IMAGE:latest"
+                        docker push "$FRONTEND_IMAGE:$BUILD_NUMBER"
+                        docker push "$FRONTEND_IMAGE:latest"
+                    '''
+                }
+            }
+        }
     }
 
     post {
         always {
             sh 'docker rm -f "$MYSQL_CONTAINER" || true'
+            sh 'docker logout || true'
         }
         success {
             echo 'Pipeline finished successfully.'

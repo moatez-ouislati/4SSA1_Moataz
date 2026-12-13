@@ -7,7 +7,7 @@ import { EntrepriseService } from './entreprise.service';
 describe('EntrepriseService', () => {
   let service: EntrepriseService;
   let http: HttpTestingController;
-  const base = 'http://localhost:8080/entreprise';
+  const base = '/api/entreprise';
 
   beforeEach(() => {
     TestBed.configureTestingModule({
