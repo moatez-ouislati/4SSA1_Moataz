@@ -1,65 +1,49 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { EquipeService } from '../../services/equipe.service';
 import { EntrepriseService } from '../../services/entreprise.service';
 import { Equipe } from '../../models/equipe.model';
 import { Entreprise } from '../../models/entreprise.model';
+import { CrudPage } from '../../shared/crud-page';
 
 @Component({
   selector: 'app-equipes',
   imports: [FormsModule],
   templateUrl: './equipes.html',
-  styleUrl: './equipes.css'
+  styleUrl: './equipes.css',
 })
-export class EquipesComponent implements OnInit {
-  private service = inject(EquipeService);
+export class EquipesComponent extends CrudPage<Equipe> {
+  protected readonly service = inject(EquipeService);
   private entrepriseService = inject(EntrepriseService);
+  protected readonly deleteMessage = 'Supprimer cette équipe ?';
 
-  equipes = signal<Equipe[]>([]);
+  equipes = this.items;
   entreprises = signal<Entreprise[]>([]);
-  showForm = signal(false);
-  editMode = signal(false);
-  current = signal<Equipe>({ nom: '', specialite: '' });
   selectedEntrepriseId = signal<number | null>(null);
 
-  ngOnInit() { this.load(); this.loadEntreprises(); }
+  override ngOnInit() {
+    super.ngOnInit();
+    this.loadEntreprises();
+  }
 
-  load() { this.service.getAll().subscribe(data => this.equipes.set(data)); }
-  loadEntreprises() { this.entrepriseService.getAll().subscribe(data => this.entreprises.set(data)); }
+  loadEntreprises() {
+    this.entrepriseService.getAll().subscribe((data) => this.entreprises.set(data));
+  }
 
-  openAdd() {
-    this.current.set({ nom: '', specialite: '' });
+  protected emptyItem(): Equipe {
+    return { nom: '', specialite: '' };
+  }
+
+  protected override onOpenAdd() {
     this.selectedEntrepriseId.set(null);
-    this.editMode.set(false);
-    this.showForm.set(true);
   }
 
-  edit(e: Equipe) {
-    this.current.set({ ...e });
+  protected override onEdit(e: Equipe) {
     this.selectedEntrepriseId.set(e.entreprise?.id ?? null);
-    this.editMode.set(true);
-    this.showForm.set(true);
   }
 
-  save() {
-    const payload: Equipe = {
-      ...this.current(),
-      entreprise: this.selectedEntrepriseId() ? { id: this.selectedEntrepriseId()! } : undefined
-    };
-    const obs = this.editMode()
-      ? this.service.update(payload)
-      : this.service.add(payload);
-    obs.subscribe(() => { this.load(); this.cancel(); });
-  }
-
-  delete(id: number) {
-    if (confirm('Supprimer cette équipe ?'))
-      this.service.delete(id).subscribe(() => this.load());
-  }
-
-  cancel() { this.showForm.set(false); }
-
-  update(field: keyof Equipe, value: string) {
-    this.current.update(c => ({ ...c, [field]: value }));
+  protected override buildPayload(e: Equipe): Equipe {
+    const id = this.selectedEntrepriseId();
+    return { ...e, entreprise: id ? { id } : undefined };
   }
 }
