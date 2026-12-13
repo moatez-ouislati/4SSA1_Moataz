@@ -39,7 +39,7 @@ pipeline {
         SPRING_DATASOURCE_PASSWORD  = 'root'
 
         // Docker Hub: put YOUR Docker Hub username here (the only value to change)
-        DOCKERHUB_NAMESPACE         = 'CHANGE_ME'
+        DOCKERHUB_NAMESPACE         = 'moatezprotn'
         BACKEND_IMAGE               = "${DOCKERHUB_NAMESPACE}/gestion-projets-backend"
         FRONTEND_IMAGE              = "${DOCKERHUB_NAMESPACE}/gestion-projets-frontend"
     }
