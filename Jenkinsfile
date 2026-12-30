@@ -256,6 +256,22 @@ pipeline {
                 }
             }
         }
+        stage('Deploy to Minikube') {
+            steps {
+                sh '''
+                    rm -rf k8s-rendered && mkdir k8s-rendered
+                    for f in k8s/*.yaml; do
+                        sed -e "s|image: .*/gestion-projets-backend:.*|image: $BACKEND_IMAGE:$BUILD_NUMBER|" \
+                            -e "s|image: .*/gestion-projets-frontend:.*|image: $FRONTEND_IMAGE:$BUILD_NUMBER|" \
+                            "$f" > "k8s-rendered/$(basename $f)"
+                    done
+
+                    kubectl apply -f k8s-rendered/
+                    kubectl -n gestion-projets rollout status deployment/backend  --timeout=300s
+                    kubectl -n gestion-projets rollout status deployment/frontend --timeout=120s
+                '''
+            }
+        }
     }
 
     post {
