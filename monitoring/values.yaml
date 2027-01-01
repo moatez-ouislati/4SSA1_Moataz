@@ -1,0 +1,35 @@
+# kube-prometheus-stack values, trimmed for a small Minikube cluster
+
+alertmanager:
+  enabled: false            # no alert routing needed for this project
+
+# Minikube's control-plane components are not scraped the usual way: skip them
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+prometheus:
+  prometheusSpec:
+    retention: 2d
+    # Pick up every ServiceMonitor / PodMonitor, whatever its labels
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    resources:
+      requests:
+        cpu: 100m
+        memory: 400Mi
+      limits:
+        memory: 900Mi
+
+grafana:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 300Mi
